@@ -1,1 +1,33 @@
-// placeholder
+import "dotenv/config";
+import express from "express";
+import mongoose from "mongoose";
+import cors from "cors";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+const app=express();
+app.use(helmet());
+app.use(cors({origin:process.env.CLIENT_ORIGIN||"http://localhost:5173"}));
+app.use(express.json({limit:"20kb"}));
+app.use("/api",rateLimit({windowMs:900000,limit:180,standardHeaders:true,legacyHeaders:false}));
+const User=mongoose.model("User",new mongoose.Schema({name:{type:String,required:true,trim:true,maxlength:60},email:{type:String,required:true,unique:true,lowercase:true,trim:true},passwordHash:{type:String,required:true},headline:{type:String,default:"",maxlength:120},bio:{type:String,default:"",maxlength:600},skills:[String]},{timestamps:true}));
+const Project=mongoose.model("Project",new mongoose.Schema({title:{type:String,required:true,trim:true,maxlength:100},description:{type:String,required:true,trim:true,maxlength:2000},skills:[String],owner:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true},members:[{type:mongoose.Schema.Types.ObjectId,ref:"User"}]},{timestamps:true}));
+const Request=mongoose.model("Request",new mongoose.Schema({project:{type:mongoose.Schema.Types.ObjectId,ref:"Project",required:true},sender:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true},message:{type:String,maxlength:500},status:{type:String,enum:["pending","accepted","declined"],default:"pending"}},{timestamps:true}));
+const token=u=>jwt.sign({id:u._id},process.env.JWT_SECRET,{expiresIn:"7d"});
+const safe=u=>({id:u._id,name:u.name,email:u.email,headline:u.headline,bio:u.bio,skills:u.skills});
+const clean=v=>Array.isArray(v)?[...new Set(v.map(x=>String(x).trim().slice(0,40)).filter(Boolean))].slice(0,15):[];
+function auth(q,s,n){const t=q.headers.authorization?.replace(/^Bearer\\s+/i,"");if(!t)return s.status(401).json({error:"Sign in to continue."});try{q.userId=jwt.verify(t,process.env.JWT_SECRET).id;n()}catch{return s.status(401).json({error:"Session expired. Sign in again."})}}
+app.get("/api/health",(_q,s)=>s.json({status:"ok"}));
+app.post("/api/auth/register",async(q,s)=>{try{const name=String(q.body.name||"").trim(),email=String(q.body.email||"").trim().toLowerCase(),password=String(q.body.password||"");if(name.length<2||!/^\\S+@\\S+\\.\\S+$/.test(email)||password.length<8)return s.status(400).json({error:"Enter a name, valid email and password (8+ characters)."});if(await User.exists({email}))return s.status(409).json({error:"Email already registered."});const u=await User.create({name,email,passwordHash:await bcrypt.hash(password,12)});s.status(201).json({token:token(u),user:safe(u)})}catch(e){s.status(500).json({error:"Could not create account."})}});
+app.post("/api/auth/login",async(q,s)=>{const u=await User.findOne({email:String(q.body.email||"").trim().toLowerCase()});if(!u||!(await bcrypt.compare(String(q.body.password||""),u.passwordHash)))return s.status(401).json({error:"Email or password is incorrect."});s.json({token:token(u),user:safe(u)})});
+app.get("/api/me",auth,async(q,s)=>{const u=await User.findById(q.userId);if(!u)return s.status(404).json({error:"Account not found."});s.json({user:safe(u)})});
+app.patch("/api/me",auth,async(q,s)=>{const f={};for(const k of ["name","headline","bio"])if(typeof q.body[k]==="string")f[k]=q.body[k].trim().slice(0,k==="name"?60:k==="headline"?120:600);if(q.body.skills!==undefined)f.skills=clean(q.body.skills);const u=await User.findByIdAndUpdate(q.userId,f,{new:true,runValidators:true});s.json({user:safe(u)})});
+app.get("/api/projects",async(_q,s)=>{const a=await Project.find().populate("owner","name headline").sort({createdAt:-1}).limit(100);s.json({projects:a})});
+app.post("/api/projects",auth,async(q,s)=>{const title=String(q.body.title||"").trim(),description=String(q.body.description||"").trim();if(title.length<4||description.length<10)return s.status(400).json({error:"Title must be 4+ and description 10+ characters."});const p=await Project.create({title:title.slice(0,100),description:description.slice(0,2000),skills:clean(q.body.skills),owner:q.userId});await p.populate("owner","name headline");s.status(201).json({project:p})});
+app.post("/api/projects/:id/requests",auth,async(q,s)=>{const p=await Project.findById(q.params.id);if(!p)return s.status(404).json({error:"Project not found."});if(String(p.owner)===String(q.userId))return s.status(400).json({error:"You own this project."});if(await Request.exists({project:p._id,sender:q.userId,status:"pending"}))return s.status(409).json({error:"A pending request already exists."});const r=await Request.create({project:p._id,sender:q.userId,message:String(q.body.message||"").slice(0,500)});s.status(201).json({request:r})});
+app.get("/api/requests/incoming",auth,async(q,s)=>{const ps=await Project.find({owner:q.userId}).select("_id");const a=await Request.find({project:{$in:ps.map(p=>p._id)}}).populate("sender","name headline skills").populate("project","title").sort({createdAt:-1});s.json({requests:a})});
+app.patch("/api/requests/:id",auth,async(q,s)=>{if(!["accepted","declined"].includes(q.body.status))return s.status(400).json({error:"Invalid status."});const r=await Request.findById(q.params.id).populate("project");if(!r||String(r.project.owner)!==String(q.userId))return s.status(404).json({error:"Request not found."});if(r.status!=="pending")return s.status(409).json({error:"Request already handled."});r.status=q.body.status;if(r.status==="accepted"&&!r.project.members.some(x=>String(x)===String(r.sender)))r.project.members.push(r.sender);await r.save();if(r.status==="accepted")await r.project.save();s.json({request:r})});
+app.use((e,_q,s,_n)=>{console.error(e);s.status(500).json({error:"Unexpected server error."})});
+const port=Number(process.env.PORT||5000);
+try{if(!process.env.MONGODB_URI||!process.env.JWT_SECRET)throw Error("Set MONGODB_URI and JWT_SECRET.");await mongoose.connect(process.env.MONGODB_URI);app.listen(port,()=>console.log("SkillSync API listening on "+port))}catch(e){console.error("Startup failed:",e.message);process.exit(1)}
