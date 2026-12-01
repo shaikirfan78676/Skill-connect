@@ -1,46 +1,37 @@
-# SkillSync — Project Concept and Current Status
+# SkillSync — Collaboration MVP
 
-SkillSync is a concept for a skill-first professional collaboration platform. The intended product would help people discover collaborators, share projects, and learn through practical work.
+A skill-first collaboration platform where members create profiles, publish projects, discover opportunities, request to join projects, and accept or decline incoming requests.
 
-## Current repository status
+## Implemented
+- Email/password registration and login
+- JWT-protected account and profile editing
+- Professional headline, bio and skills
+- Public project discovery and authenticated project creation
+- Collaboration requests with owner accept/decline workflow
+- MongoDB persistence, bcrypt password hashing, Helmet, API rate limiting and request size limits
+- Responsive React interface
 
-**This repository is not currently a working MERN application.** The tracked files in the default branch are limited to documentation (README.md, deploy.md, and CORS_FIX_GUIDE.md), a stylesheet, a basic HTML file, and empty logo placeholders. There is no tracked React application, Node.js/Express backend, database model, API route, authentication implementation, or Socket.IO implementation in this repository snapshot.
+## Stack
+React 18 + Vite, Node.js + Express, MongoDB + Mongoose, JWT + bcryptjs.
 
-The feature descriptions below are product goals, not completed or verified functionality.
+## Run locally
+Requirements: Node.js 20+ and MongoDB (local or Atlas).
+1. Copy .env.example to .env.
+2. Set MONGODB_URI and a long random JWT_SECRET.
+3. Run npm install.
+4. Run npm run dev.
+5. Open http://localhost:5173. The API runs at http://localhost:5000.
 
-## Planned product capabilities
+For a production build, run npm run build. Deploy the dist folder to a static host and the API to a Node host, set CLIENT_ORIGIN to the exact frontend origin, and configure secrets in the host environment. The API server does not currently serve the frontend build.
 
-- User registration and professional profiles
-- Skill and project discovery
-- Project collaboration and task management
-- Problem-solving and challenge submissions
-- Messaging and notifications
-- Portfolio and file sharing
+## API
+- POST /api/auth/register, POST /api/auth/login
+- GET /api/health, GET /api/projects
+- GET/PATCH /api/me, GET /api/users
+- POST /api/projects, POST /api/projects/:id/requests
+- GET /api/requests/incoming, PATCH /api/requests/:id
 
-## Proposed technology direction
+## Not implemented yet
+Real-time chat/notifications, file uploads, password reset/email verification, OAuth, moderation/reporting, automated tests, CI, production deployment and privacy/legal review. This repository is not hosted as a live service until infrastructure is configured and deployed.
 
-The earlier concept documentation describes a possible MERN-based implementation using React, Node.js, Express, MongoDB, JWT authentication, Socket.IO and Cloudinary. These are proposed technologies only; their implementation is not present in the current tracked repository.
-
-## Development roadmap
-
-1. Define a small MVP and user flows.
-2. Build and commit the frontend application.
-3. Implement and test backend APIs and data models.
-4. Add authentication, authorization and input validation.
-5. Add collaboration features only after the core workflows are working.
-6. Add automated tests, deployment instructions and screenshots.
-7. Update this README as each feature is implemented and verified.
-
-## Running the current files
-
-The repository does not currently contain a complete application with a package manifest or build scripts. The existing HTML/CSS files can be inspected directly, but the full platform cannot be installed or deployed using the previous MERN setup instructions.
-
-## Security and deployment
-
-Do not deploy this repository as a production service based on the previous deployment guide. No backend or frontend application directories are present in the current repository snapshot. Never commit credentials, database connection strings, JWT secrets, or cloud provider secrets.
-
-## Portfolio description
-
-Accurate description: **“SkillSync — early-stage concept and interface/documentation prototype for a skill-based collaboration platform.”**
-
-Do not describe it as a completed MERN application until the actual frontend, backend, database and claimed features have been committed and tested.
+Never commit .env or production credentials. Use HTTPS, a restricted MongoDB user, a strong unique JWT secret, exact CORS origins, and review privacy, data retention, abuse reporting and account deletion before inviting public users.
